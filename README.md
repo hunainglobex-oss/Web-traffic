@@ -1,3 +1,13 @@
+---
+title: Web Traffic Website Checker
+emoji: 🔎
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Google Search Website Checker
 
 Submit a website URL. The backend uses Google's Search grounding through the Gemini API to look for a result from the exact domain, then opens the matching result in Chromium. The UI returns only one of three outcomes: **Found & Opened**, **Found but Failed to Open**, or **Not Found**. No search history, test reports, or database records are stored.
