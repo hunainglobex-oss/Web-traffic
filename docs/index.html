@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Google Search Website Checker</title>
+<style>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#172033;background:#f3f5f9}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(100%,600px);background:#fff;border:1px solid #e4e8f0;border-radius:18px;padding:32px;box-shadow:0 12px 40px #1720330d}.eyebrow{font-size:11px;font-weight:750;letter-spacing:.13em;color:#64748b}h1{font-size:30px;margin:9px 0}.intro{color:#64748b;line-height:1.6;margin:0 0 25px}label{display:block;font-size:13px;font-weight:650;margin-bottom:8px}input{width:100%;padding:13px 14px;border:1px solid #d7deea;border-radius:9px;font:inherit}button{width:100%;margin-top:15px;padding:13px;border:0;border-radius:9px;background:#3156a5;color:#fff;font-weight:700;font-size:14px;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}.result{display:none;margin-top:20px;padding:15px;border-radius:10px;font-size:14px;line-height:1.5}.result.show{display:block}.result strong{display:block;font-size:16px;margin-bottom:4px}.result.ok{background:#eaf7ef;color:#17663a}.result.bad{background:#fff0ef;color:#a12b25}.note{font-size:12px;color:#7b8495;line-height:1.5;margin:22px 0 0}
+</style>
+</head>
+<body><main class="card">
+<p class="eyebrow">GOOGLE SEARCH VISIBILITY CHECK</p><h1>Website Checker</h1>
+<p class="intro">Enter a website URL to check whether its exact domain appears in Google Search and whether the returned page opens successfully.</p>
+<form id="check-form"><label for="url">Website URL</label><input id="url" type="url" placeholder="https://example.com" required><button id="submit" type="submit">Check website</button></form>
+<div id="result" class="result" role="status" aria-live="polite"></div>
+<p class="note">Possible outcomes: Found &amp; Opened, Found but Failed to Open, or Not Found. A missing result is not definitive proof that a website is not indexed. This page does not store submitted URLs or results.</p>
+</main>
+<script>
+/* Set this to the deployed backend API base URL when the backend is hosted. */
+const API_BASE = "";
+const form=document.getElementById("check-form"),button=document.getElementById("submit"),result=document.getElementById("result");
+form.addEventListener("submit",async event=>{
+ event.preventDefault(); result.className="result"; result.textContent="";
+ if(!API_BASE){result.className="result show bad";result.innerHTML="<strong>Checker backend not connected yet</strong>The form is ready, but Google Search checking needs the backend and API key to be running. Those are not hosted yet.";return;}
+ button.disabled=true;button.textContent="Checking Google Search…";
+ try{const response=await fetch(API_BASE+"/api/check-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({website_url:document.getElementById("url").value})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"Check failed");const labels={found_opened:"Found & Opened",found_failed:"Found but Failed to Open",not_found:"Not Found",failed:"Failed"};result.className="result show "+(data.status==="found_opened"?"ok":"bad");const heading=document.createElement("strong");heading.textContent=labels[data.status]||"Failed";const detail=document.createElement("span");detail.textContent=data.message||"";result.replaceChildren(heading,detail);
+ }catch(error){result.className="result show bad";const heading=document.createElement("strong");heading.textContent="Check failed";const detail=document.createElement("span");detail.textContent=error.message;result.replaceChildren(heading,detail);}
+ finally{button.disabled=false;button.textContent="Check website";}
+});
+</script>
+</body></html>
