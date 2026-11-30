@@ -1,13 +1,17 @@
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
+import asyncio
+import json
 import sqlite3
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, HttpUrl
+
+from .automation import run_website_check
 
 DB_PATH = Path(__file__).resolve().parent.parent / "webtraffic.db"
 
@@ -23,9 +27,12 @@ async def lifespan(app: FastAPI):
             id TEXT PRIMARY KEY, name TEXT NOT NULL, website_url TEXT NOT NULL,
             target_visitors INTEGER NOT NULL, start_date TEXT, end_date TEXT,
             status TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS test_runs (
+            id TEXT PRIMARY KEY, website_url TEXT NOT NULL, status TEXT NOT NULL,
+            result_json TEXT, error TEXT, created_at TEXT NOT NULL, completed_at TEXT)""")
     yield
 
-app = FastAPI(title="Web Traffic Campaign API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Web Traffic Campaign API", version="0.2.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 class CampaignCreate(BaseModel):
@@ -37,6 +44,9 @@ class CampaignCreate(BaseModel):
 
 class CampaignStatusUpdate(BaseModel):
     status: Literal["draft", "active", "paused", "completed"]
+
+class WebsiteTestCreate(BaseModel):
+    website_url: HttpUrl
 
 @app.get("/api/health")
 def health():
@@ -65,3 +75,39 @@ def update_campaign_status(campaign_id: str, payload: CampaignStatusUpdate):
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Campaign not found")
     return {"id": campaign_id, "status": payload.status}
+
+def execute_test_run(run_id: str, website_url: str):
+    with connect_db() as db:
+        db.execute("UPDATE test_runs SET status = 'running' WHERE id = ?", (run_id,))
+    try:
+        result = asyncio.run(run_website_check(website_url))
+        with connect_db() as db:
+            db.execute("UPDATE test_runs SET status = 'completed', result_json = ?, completed_at = ? WHERE id = ?", (json.dumps(result), datetime.now(timezone.utc).isoformat(), run_id))
+    except Exception as exc:
+        with connect_db() as db:
+            db.execute("UPDATE test_runs SET status = 'failed', error = ?, completed_at = ? WHERE id = ?", (str(exc)[:500], datetime.now(timezone.utc).isoformat(), run_id))
+
+@app.post("/api/website-tests", status_code=202)
+def create_website_test(payload: WebsiteTestCreate, background_tasks: BackgroundTasks):
+    run_id = str(uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+    with connect_db() as db:
+        db.execute("INSERT INTO test_runs (id, website_url, status, created_at) VALUES (?, ?, 'queued', ?)", (run_id, str(payload.website_url), created_at))
+    background_tasks.add_task(execute_test_run, run_id, str(payload.website_url))
+    return {"id": run_id, "status": "queued", "created_at": created_at}
+
+@app.get("/api/website-tests")
+def list_website_tests():
+    with connect_db() as db:
+        rows = db.execute("SELECT id, website_url, status, error, created_at, completed_at FROM test_runs ORDER BY created_at DESC LIMIT 50").fetchall()
+    return [dict(row) for row in rows]
+
+@app.get("/api/website-tests/{run_id}")
+def get_website_test(run_id: str):
+    with connect_db() as db:
+        row = db.execute("SELECT * FROM test_runs WHERE id = ?", (run_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Test run not found")
+    result = dict(row)
+    result["result"] = json.loads(result.pop("result_json")) if result.get("result_json") else None
+    return result
