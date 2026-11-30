@@ -24,9 +24,17 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+playwright install chromium
 uvicorn app.main:app --reload
 ```
 API docs: http://127.0.0.1:8000/docs
+
+### Website automation API
+- `POST /api/website-tests` with `{ "website_url": "https://your-site.example" }` to queue a read-only website check.
+- `GET /api/website-tests` to list recent checks.
+- `GET /api/website-tests/{id}` to view a check report.
+
+The crawler checks up to 8 public pages on the submitted host, records HTTP status/title/internal links, and blocks local/private IP targets and off-site navigation. Run it only on websites you own or are authorized to test.
 
 ### Frontend
 ```bash
