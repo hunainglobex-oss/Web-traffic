@@ -1,5 +1,6 @@
 import os
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 
@@ -11,6 +12,10 @@ app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in a
 
 class WebsiteCheckRequest(BaseModel):
     website_url: HttpUrl
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse("/app/static/index.html")
 
 @app.get("/api/health")
 def health():
